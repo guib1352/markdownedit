@@ -147,21 +147,33 @@
 @media(max-width:570px){.topbar{gap:8px}.topbar .header-right{width:100%;justify-content:flex-end;order:2}.topbar .header-right .save-state{margin-right:auto}.topbar .stats{order:3}.compact-toolbar{flex-wrap:wrap}.compact-toolbar .quick-char-buttons{flex:1 0 100%;min-height:33px}.compact-toolbar .notion-tools{width:100%;justify-content:flex-end}.compact-toolbar .notion-tools .btn{flex:1 1 auto;padding:7px 5px;font-size:12px}.terms-modal{padding:16px}.terms-form{flex-wrap:wrap}.terms-form input{min-width:160px}.terms-form button{flex:0 0 auto}}
 
 
-/* Keep the quick-character and Notion action row visible at every viewport size.
-   The header can wrap to multiple rows, so its sticky offset is measured live. */
-:root{--studio-topbar-height:70px;--studio-toolbar-height:54px}
-.compact-toolbar{position:sticky;top:var(--studio-topbar-height);z-index:19;box-shadow:0 6px 17px rgba(3,8,15,.22)}
+/* Viewport shell: the header and quick-character row occupy real layout space,
+   and only the editor/preview contents scroll. No overlay can cover their text. */
+html{height:100%;overflow:hidden}
+body{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.topbar{position:relative;top:auto;flex:0 0 auto;z-index:21}
+.compact-toolbar{position:relative;top:auto;flex:0 0 auto;z-index:19;box-shadow:0 4px 14px rgba(3,8,15,.18)}
+.workspace{flex:1 1 0;height:auto;min-height:0;overflow:hidden}
+.workspace .split{min-height:0;overflow:hidden}
+.workspace .pane{min-height:0}
+.workspace .preview-scroll{flex:1 1 auto;min-height:0;height:auto}
 .preview-head-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;min-width:0}
 .preview-toggle{display:none}
+/* Compact view is a two-mode workspace, never two cramped half-height panes.
+   Closed preview => full editor + 48px preview switch.
+   Open preview => full preview with the editor temporarily hidden. */
 @media(max-width:850px){
-  .preview-toggle{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;min-width:53px;padding:5px 9px}
-  .preview-pane.is-collapsed{height:48px;min-height:48px;flex:0 0 48px}
-  .preview-pane.is-collapsed .preview-scroll{display:none}
-  .workspace.preview-collapsed{min-height:0}
-  .workspace.preview-collapsed .split>.pane:first-child{
-    height:max(300px,calc(100dvh - var(--studio-topbar-height) - var(--studio-toolbar-height) - 48px));
-    flex:0 0 auto
-  }
+  .workspace{height:auto;min-height:0;flex:1 1 0;overflow:hidden;flex-direction:column}
+  .workspace .split{flex:1 1 0;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+  .workspace .split>.pane{flex:1 1 0;height:auto;min-height:0;min-width:0}
+  .preview-toggle{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;min-width:57px;padding:5px 9px}
+  .workspace.preview-collapsed .split>.pane:first-child{display:flex;flex:1 1 0;height:auto;min-height:0}
+  .workspace.preview-collapsed .preview-pane{flex:0 0 48px;height:48px;min-height:48px}
+  .workspace.preview-collapsed .preview-pane .preview-scroll{display:none}
+  .workspace:not(.preview-collapsed) .split>.pane:first-child{display:none}
+  .workspace:not(.preview-collapsed) .preview-pane{flex:1 1 0;height:auto;min-height:0}
+  .workspace .preview-scroll{min-height:0;flex:1 1 0;overflow:auto}
+  .workspace .guide.open{max-height:50%;min-height:0}
 }
 
 </style>
@@ -4210,21 +4222,17 @@ for(const id of ['download-btn','import-btn','show-presets','notion-connect-btn'
 </script>
 
 <script>
-/* Viewport-only UI: keep both header rows sticky and allow small screens to fold PREVIEW. */
+/* Compact preview modes; document chrome uses a non-overlapping flex shell. */
 (()=>{
  'use strict';
- const topbar=document.querySelector('.topbar');
- const toolbar=document.querySelector('.compact-toolbar');
  const toggle=document.getElementById('preview-toggle');
  const pane=document.getElementById('preview-pane');
  const wrap=document.getElementById('preview-wrap');
+ const preview=document.getElementById('preview');
  const workspace=document.querySelector('.workspace');
  const compact=window.matchMedia('(max-width:850px)');
- let collapsed=false;
- function updateChromeHeights(){
-   document.documentElement.style.setProperty('--studio-topbar-height',topbar.offsetHeight+'px');
-   document.documentElement.style.setProperty('--studio-toolbar-height',toolbar.offsetHeight+'px');
- }
+ // Start on the editor for compact view. Full preview is one tap away.
+ let collapsed=true;
  function updatePreview(){
    const effective=collapsed&&compact.matches;
    pane.classList.toggle('is-collapsed',effective);
@@ -4234,14 +4242,15 @@ for(const id of ['download-btn','import-btn','show-presets','notion-connect-btn'
    toggle.textContent=effective?'펼치기':'접기';
  }
  toggle.addEventListener('click',()=>{collapsed=!collapsed;updatePreview()});
+ // Preserve preview -> editor navigation even in the full-screen preview mode.
+ preview.addEventListener('click',event=>{
+   if(!compact.matches||collapsed)return;
+   if((event.metaKey||event.ctrlKey||event.altKey)&&event.target.closest('a'))return;
+   if(event.target.closest('[data-source-start]')){collapsed=true;updatePreview()}
+ },true);
  if(compact.addEventListener)compact.addEventListener('change',updatePreview);
  else compact.addListener(updatePreview);
- window.addEventListener('resize',updateChromeHeights,{passive:true});
- if(typeof ResizeObserver!=='undefined'){
-   const observer=new ResizeObserver(updateChromeHeights);
-   observer.observe(topbar);observer.observe(toolbar);
- }
- updateChromeHeights();updatePreview();
+ updatePreview();
 })();
 </script>
 </body></html>
